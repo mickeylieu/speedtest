@@ -1,0 +1,1061 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Times Table Maker</title>
+<!-- Everything below is bundled with the app: no network connection is ever needed. -->
+<link href="fonts/fonts.css" rel="stylesheet">
+<script src="vendor/html2canvas.min.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#fdf6ec;
+    --sky:#7ec8f2;
+    --sun:#ffd34e;
+    --bubblegum:#ff8fb1;
+    --mint:#7fdca4;
+    --grape:#c3a6ff;
+    --ink:#4a3b5c;
+    --ink-soft:#8a7fa0;
+    --paper:#ffffff;
+    --paper-line:#d9d2e6;
+    --header-fill:#fff1bf;
+    --card:#ffffff;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    font-family:'Nunito',sans-serif;
+    background:
+      radial-gradient(circle at 12% 8%, rgba(126,200,242,0.25), transparent 34%),
+      radial-gradient(circle at 88% 14%, rgba(255,143,177,0.22), transparent 30%),
+      radial-gradient(circle at 80% 85%, rgba(127,220,164,0.22), transparent 32%),
+      var(--bg);
+    color:var(--ink);
+    min-height:100vh;
+    overflow-x:hidden;
+    -webkit-text-size-adjust:100%;
+    -webkit-tap-highlight-color:transparent;
+  }
+
+  /* floating background doodles */
+  .doodle{
+    position:fixed;
+    font-size:30px;
+    opacity:0.16;
+    pointer-events:none;
+    user-select:none;
+    animation:floaty 7s ease-in-out infinite;
+    z-index:0;
+  }
+  @keyframes floaty{
+    0%,100%{transform:translateY(0) rotate(-6deg);}
+    50%{transform:translateY(-14px) rotate(6deg);}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .doodle{animation:none;}
+    .tab, .candy-btn{transition:none !important;}
+  }
+
+  .app{
+    position:relative;
+    z-index:1;
+    display:grid;
+    grid-template-columns:320px 1fr;
+    gap:26px;
+    /* The web view runs full-bleed under the status bar and home indicator,
+       so the safe-area insets are honoured here rather than by UIKit. */
+    padding:
+      calc(26px + env(safe-area-inset-top))
+      calc(26px + env(safe-area-inset-right))
+      calc(26px + env(safe-area-inset-bottom))
+      calc(26px + env(safe-area-inset-left));
+    min-height:100vh;
+    align-items:start;
+  }
+  /* Grid items default to min-width:auto, so the 460px preview would hold the grid
+     wider than an iPhone and push the controls off the edge. */
+  .app > *{min-width:0;}
+  @media (max-width: 840px){
+    .app{grid-template-columns:1fr;}
+  }
+
+  /* ---------- Control card ---------- */
+  .sidebar{
+    background:var(--card);
+    border:3px solid var(--ink);
+    border-radius:26px;
+    box-shadow:8px 8px 0 rgba(74,59,92,0.18);
+    padding:24px 22px 20px;
+    display:flex;
+    flex-direction:column;
+    gap:18px;
+    position:sticky;
+    top:26px;
+  }
+  .brand h1{
+    font-family:'Fredoka',sans-serif;
+    font-weight:700;
+    font-size:26px;
+    line-height:1.1;
+    margin:0 0 6px;
+    letter-spacing:0.2px;
+  }
+  .brand h1 .big{font-size:30px; vertical-align:-3px;}
+  .brand p{
+    margin:0;
+    font-size:13px;
+    color:var(--ink-soft);
+    line-height:1.5;
+    font-weight:700;
+  }
+  .field{display:flex; flex-direction:column; gap:7px;}
+  .field label{
+    font-family:'Fredoka',sans-serif;
+    font-weight:600;
+    font-size:14px;
+    color:var(--ink);
+  }
+  select, input[type=number]{
+    background:#fbf7ff;
+    border:2.5px solid var(--ink);
+    color:var(--ink);
+    font-family:'Nunito',sans-serif;
+    font-weight:800;
+    font-size:15px;
+    padding:10px 12px;
+    border-radius:14px;
+    outline:none;
+  }
+  select:focus, input[type=number]:focus{
+    border-color:var(--sky);
+    box-shadow:0 0 0 4px rgba(126,200,242,0.35);
+  }
+
+  .toggle-row{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    font-size:14px;
+    font-weight:800;
+    padding:8px 0;
+  }
+  .switch{position:relative; width:46px; height:26px; flex:none;}
+  .switch input{opacity:0; width:0; height:0;}
+  .slider{
+    position:absolute; inset:0;
+    background:#e7e0f2;
+    border:2.5px solid var(--ink);
+    border-radius:20px;
+    cursor:pointer;
+    transition:.15s;
+  }
+  .slider::before{
+    content:"";
+    position:absolute;
+    width:16px;height:16px;
+    left:3px;top:2.5px;
+    background:#fff;
+    border:2px solid var(--ink);
+    border-radius:50%;
+    transition:.15s;
+  }
+  input:checked + .slider{background:var(--mint);}
+  input:checked + .slider::before{transform:translateX(19px);}
+  .switch input:focus-visible + .slider{box-shadow:0 0 0 4px rgba(126,200,242,0.45);}
+
+  .tray{
+    padding-top:6px;
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+  }
+  .candy-btn{
+    border:3px solid var(--ink);
+    border-radius:999px;
+    padding:13px 18px;
+    font-family:'Fredoka',sans-serif;
+    font-weight:700;
+    font-size:15px;
+    letter-spacing:0.02em;
+    cursor:pointer;
+    -webkit-user-select:none;
+    user-select:none;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:9px;
+    color:var(--ink);
+    box-shadow:0 5px 0 rgba(74,59,92,0.9);
+    transition:transform .1s ease, box-shadow .1s ease;
+  }
+  .candy-btn:hover:not(:disabled){transform:translateY(-2px) rotate(-0.5deg); box-shadow:0 7px 0 rgba(74,59,92,0.9);}
+  .candy-btn:active:not(:disabled){transform:translateY(3px); box-shadow:0 2px 0 rgba(74,59,92,0.9);}
+  .btn-sun{background:var(--sun);}
+  .btn-sky{background:var(--sky);}
+  .btn-pink{background:var(--bubblegum);}
+  .candy-btn:disabled{opacity:0.45; cursor:default;}
+  .tray-note{
+    font-size:12px;
+    color:var(--ink-soft);
+    text-align:center;
+    font-weight:700;
+    line-height:1.45;
+  }
+
+  /* ---------- Main / preview ---------- */
+  .board{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:18px;
+    padding-bottom:40px;
+    width:100%;
+  }
+  .tabs{
+    display:flex;
+    flex-wrap:wrap;
+    gap:9px;
+    justify-content:center;
+    max-width:680px;
+  }
+  .tab{
+    font-family:'Fredoka',sans-serif;
+    font-weight:600;
+    font-size:13.5px;
+    color:var(--ink);
+    background:#fff;
+    border:2.5px solid var(--ink);
+    border-radius:999px;
+    padding:7px 13px;
+    cursor:pointer;
+    -webkit-user-select:none;
+    user-select:none;
+    display:flex;
+    align-items:center;
+    gap:6px;
+    box-shadow:0 3px 0 rgba(74,59,92,0.55);
+    transition:transform .1s ease;
+  }
+  .tab:hover{transform:translateY(-2px);}
+  .tab.active{
+    background:var(--sun);
+    transform:translateY(-2px) rotate(-1.5deg);
+  }
+
+  .paper-wrap{
+    background:rgba(255,255,255,0.55);
+    border:3px dashed var(--grape);
+    padding:20px;
+    border-radius:26px;
+    /* without this the wrapper shrink-wraps the 460px sheet and the sheet's own
+       max-width:100% has nothing narrower to resolve against */
+    max-width:100%;
+  }
+  .paper{
+    width:460px;
+    max-width:100%;
+    aspect-ratio:138.5/95;   /* matches one landscape-A6 quadrant's printable area */
+    display:flex;
+    flex-direction:column;
+    background:var(--paper);
+    border:2px solid var(--ink);
+    border-radius:12px;
+    box-shadow:8px 8px 0 rgba(74,59,92,0.14);
+    padding:10px 10px 8px;
+    position:relative;
+    overflow:hidden;
+  }
+  .rainbow{
+    position:absolute;
+    top:0; left:0; right:0; height:5px;
+    background:linear-gradient(90deg,
+      var(--bubblegum) 0 20%,
+      var(--sun) 20% 40%,
+      var(--mint) 40% 60%,
+      var(--sky) 60% 80%,
+      var(--grape) 80% 100%);
+  }
+  .paper-head{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    gap:8px;
+    margin:4px 0 6px;
+  }
+  .paper-head h2{
+    font-family:'Fredoka',sans-serif;
+    font-weight:700;
+    font-size:13px;
+    margin:0;
+    color:var(--ink);
+    white-space:nowrap;
+  }
+  .name-line{
+    flex:1;
+    font-size:9.5px;
+    font-weight:700;
+    color:var(--ink-soft);
+    text-align:right;
+    white-space:nowrap;
+    overflow:hidden;
+  }
+  table.grid{
+    border-collapse:collapse;
+    width:100%;
+    table-layout:fixed;
+    flex:1;
+  }
+  table.grid th, table.grid td{
+    border:1px solid var(--paper-line);
+    text-align:center;
+    font-family:'Nunito',sans-serif;
+    font-weight:800;
+    font-size:10.5px;
+    padding:0;
+    color:var(--ink);
+  }
+  /* keep the header row short so the answer rows get the space */
+  table.grid tr:first-child th{height:16px;}
+  table.grid th{
+    background:var(--header-fill);
+    border-color:#e3c95e;
+  }
+  table.grid th.corner{
+    background:var(--sun);
+    font-family:'Fredoka',sans-serif;
+    font-size:11px;
+  }
+  table.grid td.answer{color:#8a5cf6;}
+
+  .paper-foot{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    gap:10px;
+    margin-top:6px;
+  }
+  .joke{
+    flex:1;
+    font-size:8.5px;
+    font-weight:800;
+    color:var(--ink-soft);
+    line-height:1.35;
+  }
+  .joke .punch{color:#8a5cf6;}
+  .score-box{
+    font-size:8.5px;
+    font-weight:800;
+    color:var(--ink-soft);
+    white-space:nowrap;
+  }
+
+  .empty-state{
+    color:var(--ink-soft);
+    font-family:'Fredoka',sans-serif;
+    font-weight:600;
+    font-size:15px;
+    text-align:center;
+    padding:60px 20px;
+  }
+
+  /* print-only area, hidden on screen */
+  #printArea{display:none;}
+
+  @media print{
+    @page{ size:A4 landscape; margin:0; }
+    body > *:not(#printArea){ display:none !important; }
+    #printArea{ display:block !important; }
+    #printArea .print-page{
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      grid-template-rows:1fr 1fr;
+      width:296mm;
+      height:209mm;
+      page-break-after:always;
+    }
+    #printArea .print-page:last-child{ page-break-after:auto; }
+    #printArea .print-cell{ padding:5mm; }
+    #printArea .print-cell:nth-child(odd){ border-right:1px dashed #aaa; }
+    #printArea .print-cell:nth-child(-n+2){ border-bottom:1px dashed #aaa; }
+    .paper{
+      box-shadow:none !important;
+      width:100% !important;
+      height:100% !important;
+      max-width:none !important;
+      aspect-ratio:auto !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<span class="doodle" style="top:8%; left:4%;">✖️</span>
+<span class="doodle" style="top:22%; right:6%; animation-delay:1.2s;">⭐</span>
+<span class="doodle" style="bottom:14%; left:8%; animation-delay:2.1s;">🌈</span>
+<span class="doodle" style="bottom:8%; right:12%; animation-delay:0.6s;">➕</span>
+<span class="doodle" style="top:55%; left:46%; animation-delay:1.7s;">🎈</span>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <h1><span class="big">🧮</span> Times Table Maker</h1>
+      <p>Make your own practice grids! Mix them up, print them out, and race the clock. ⏱️</p>
+    </div>
+
+    <div class="field">
+      <label for="maxN">🔢 Count up to…</label>
+      <select id="maxN">
+        <option value="10">1 – 10</option>
+        <option value="12" selected>1 – 12</option>
+        <option value="15">1 – 15</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="sheetCount">📚 How many sheets?</label>
+      <input type="number" id="sheetCount" min="1" max="24" value="16">
+    </div>
+
+    <div class="toggle-row">
+      <span>🔀 Mix up the columns</span>
+      <label class="switch"><input type="checkbox" id="shuffleCols" checked><span class="slider"></span></label>
+    </div>
+    <div class="toggle-row">
+      <span>🔀 Mix up the rows</span>
+      <label class="switch"><input type="checkbox" id="shuffleRows" checked><span class="slider"></span></label>
+    </div>
+    <div class="toggle-row">
+      <span>👀 Peek at the answers</span>
+      <label class="switch"><input type="checkbox" id="showAnswers"><span class="slider"></span></label>
+    </div>
+
+    <div class="tray">
+      <button class="candy-btn btn-sun" id="generateBtn">🎲 Make new worksheets!</button>
+      <button class="candy-btn btn-sky" id="printBtn" disabled>🖨️ Print them</button>
+      <button class="candy-btn btn-pink" id="pdfBtn" disabled>📄 Download PDF (4 per A4)</button>
+      <div class="tray-note">Landscape A4 pages with four worksheets each and a dashed ✂️ cross — 16 sheets makes exactly 4 pages!</div>
+    </div>
+  </aside>
+
+  <main class="board">
+    <div class="tabs" id="tabs"></div>
+    <div class="paper-wrap">
+      <div id="previewHost"></div>
+    </div>
+  </main>
+</div>
+
+<div id="printArea"></div>
+
+<script>
+const els = {
+  maxN: document.getElementById('maxN'),
+  sheetCount: document.getElementById('sheetCount'),
+  shuffleCols: document.getElementById('shuffleCols'),
+  shuffleRows: document.getElementById('shuffleRows'),
+  showAnswers: document.getElementById('showAnswers'),
+  generateBtn: document.getElementById('generateBtn'),
+  printBtn: document.getElementById('printBtn'),
+  pdfBtn: document.getElementById('pdfBtn'),
+  tabs: document.getElementById('tabs'),
+  previewHost: document.getElementById('previewHost'),
+  printArea: document.getElementById('printArea'),
+};
+
+const SHEET_EMOJI = ['⭐','🚀','🦄','🌈','🍭','🐸','🦊','🐝','🍉','🎈','🐙','🦖','🐢','🍩','🌻','🤖','🐬','🍓','🪐','🐧'];
+
+// Big bank of kid-friendly jokes — one is picked at random for each worksheet.
+const JOKES = [
+  ["Why was 6 afraid of 7?","Because 7 8 9!"],
+  ["Why did the maths book look so sad?","It had too many problems!"],
+  ["What did zero say to eight?","Nice belt!"],
+  ["Why can't you trust a maths teacher with graph paper?","They must be plotting something!"],
+  ["What do you call a number that can't sit still?","A roamin' numeral!"],
+  ["Why did the two 4s skip dinner?","They already 8!"],
+  ["What tools do you need for maths?","Multi-pliers!"],
+  ["How do you make seven even?","Take away the S!"],
+  ["What did the triangle say to the circle?","You're pointless!"],
+  ["Why was the equal sign so humble?","It knew it wasn't greater or less than anyone else!"],
+  ["What is a maths teacher's favourite season?","Sum-mer!"],
+  ["Why is the obtuse angle always upset?","Because it's never right!"],
+  ["Where do maths teachers go on holiday?","Times Square!"],
+  ["Which snakes are best at maths?","Adders!"],
+  ["Why did the student do multiplication on the floor?","The teacher said not to use tables!"],
+  ["What is a bird's favourite type of maths?","Owl-gebra!"],
+  ["Why did seven eat nine?","You're supposed to eat three squared meals a day!"],
+  ["How does a mathematician plough a field?","With a pro-tractor!"],
+  ["How do cows do maths?","With a cow-culator!"],
+  ["Why should you never argue with a 90-degree angle?","It's always right!"],
+  ["What did the calculator say to the student?","You can count on me!"],
+  ["Why did the boy wear glasses in maths class?","To improve his di-vision!"],
+  ["What do you call an empty parrot cage?","A polygon!"],
+  ["Why do plants hate maths?","It gives them square roots!"],
+  ["Where's the warmest place in a cold room?","The corner. It's always 90 degrees!"],
+  ["Why was the maths lesson so long?","The teacher kept going off on a tangent!"],
+  ["What's a maths teacher's favourite dessert?","Pi!"],
+  ["Why should you never chat with pi?","It just goes on forever!"],
+  ["What do you get when you divide a pumpkin by its diameter?","Pumpkin pi!"],
+  ["How many seconds are in a year?","Twelve. January 2nd, February 2nd, March 2nd..."],
+  ["Why was the fraction nervous about marrying the decimal?","It would have to convert!"],
+  ["What do you call friends who love maths?","Alge-bros!"],
+  ["What did the acorn say when it grew up?","Gee, I'm a tree!"],
+  ["Why can't you do maths homework in the jungle?","Too many cheetahs!"],
+  ["How did the maths teacher get to school?","On the rhom-bus!"],
+  ["Why is 2+2=5 like your left foot?","It's not right!"],
+  ["What kind of tree does a maths teacher climb?","A geome-tree!"],
+  ["What's the king of the classroom?","The ruler!"],
+  ["How do you get straight As?","Use a ruler!"],
+  ["What do mermaids wear to maths class?","An algae-bra!"],
+  ["What do you call a dog magician?","A labracadabrador!"],
+  ["Why do cows wear bells?","Because their horns don't work!"],
+  ["What do you call an alligator in a vest?","An investigator!"],
+  ["How do you stop a bull from charging?","Unplug it!"],
+  ["What do you call a pig that does karate?","A pork chop!"],
+  ["Why don't elephants use computers?","They're scared of the mouse!"],
+  ["What do you call a duck that gets top marks?","A wise quacker!"],
+  ["Why are fish so clever?","They live in schools!"],
+  ["What time is it when an elephant sits on your fence?","Time to get a new fence!"],
+  ["Why do seagulls fly over the sea?","If they flew over the bay, they'd be bagels!"],
+  ["What do you call a cow with no legs?","Ground beef!"],
+  ["What do you call a cow with two legs?","Lean beef!"],
+  ["How do you make an octopus laugh?","With ten-tickles!"],
+  ["Why did the chicken join a band?","It had the drumsticks!"],
+  ["What's a cat's favourite colour?","Purr-ple!"],
+  ["What do you call a monkey that loves crisps?","A chip-munk!"],
+  ["Why can't a leopard hide?","It's always spotted!"],
+  ["What do you call a sheep with no legs?","A cloud!"],
+  ["Where do cows go on a Friday night?","To the moo-vies!"],
+  ["What do you call a lazy baby kangaroo?","A pouch potato!"],
+  ["Why don't oysters share?","They're shellfish!"],
+  ["What do you call a fly without wings?","A walk!"],
+  ["How do bees get to school?","On the school buzz!"],
+  ["What did the buffalo say when his son left home?","Bison!"],
+  ["What do you call a snake on a building site?","A boa constructor!"],
+  ["What do frogs drink?","Hot croak-o!"],
+  ["Why are penguins bad at parties?","They can never break the ice!"],
+  ["What do you call a bear caught in the rain?","A drizzly bear!"],
+  ["What do you call a deer with no eyes?","No eye-deer!"],
+  ["How do you catch a squirrel?","Climb a tree and act like a nut!"],
+  ["What do you call rabbits marching backwards?","A receding hare-line!"],
+  ["Why do hummingbirds hum?","They don't know the words!"],
+  ["What's black and white and goes round and round?","A penguin in a washing machine!"],
+  ["What do you call two birds in love?","Tweet-hearts!"],
+  ["What do you call a bear with no teeth?","A gummy bear!"],
+  ["What do you call a sleeping dinosaur?","A dino-snore!"],
+  ["Why do bees have sticky hair?","They use honeycombs!"],
+  ["What's a mouse's favourite game?","Hide and squeak!"],
+  ["What do you call a musical fish?","A piano tuna!"],
+  ["What's the difference between a fish and a piano?","You can't tuna fish!"],
+  ["What do you call a fish with two knees?","A two-knee fish!"],
+  ["Where do fish keep their money?","In river banks!"],
+  ["What's a shark's favourite sandwich?","Peanut butter and jellyfish!"],
+  ["What do whales eat for dinner?","Fish and ships!"],
+  ["Where do horses live?","In neigh-bourhoods!"],
+  ["What do you call a pony with a cough?","A little horse!"],
+  ["What's a rabbit's favourite music?","Hip hop!"],
+  ["How do rabbits travel?","By hare-plane!"],
+  ["What do frogs wear on their feet?","Open-toad sandals!"],
+  ["Why are frogs always happy?","They eat whatever bugs them!"],
+  ["What do you call an ant that fights crime?","A vigil-ant-e!"],
+  ["What do you call an ant from far away?","Import-ant!"],
+  ["Where do ants go on holiday?","Fr-ants!"],
+  ["What do you call a duck that loves fireworks?","A fire-quacker!"],
+  ["Why did the duck cross the road?","To prove he wasn't chicken!"],
+  ["What do ducks watch on TV?","Duck-umentaries!"],
+  ["Where do polar bears vote?","At the North Poll!"],
+  ["What do polar bears eat for lunch?","Ice-bergers!"],
+  ["Why don't polar bears and penguins get along?","They're poles apart!"],
+  ["What's a penguin's favourite aunt?","Aunt Arctica!"],
+  ["How does a penguin build its house?","Igloos it together!"],
+  ["Why did the crab cross the road?","To get to the other tide!"],
+  ["What do you call a bee that can't make up its mind?","A maybe!"],
+  ["What's a bee's favourite haircut?","A buzz cut!"],
+  ["Why did the bee get married?","He found his honey!"],
+  ["What do you call a wasp?","A wanna-bee!"],
+  ["What do you call a T-rex that hates losing?","A saur loser!"],
+  ["What do you call a dinosaur cowboy?","Tyrannosaurus Tex!"],
+  ["What do you call a dinosaur with a huge vocabulary?","A thesaurus!"],
+  ["What do you call a blind dinosaur?","A do-you-think-he-saw-us!"],
+  ["Why can't dinosaurs clap?","Because they're extinct!"],
+  ["What do you call a dinosaur that crashes his car?","Tyrannosaurus wrecks!"],
+  ["What's big and grey and wears glass slippers?","Cinderellephant!"],
+  ["How do you know there's an elephant under your bed?","Your head touches the ceiling!"],
+  ["Why don't you ever see hippos hiding in trees?","Because they're really good at it!"],
+  ["Why did the zebra cross the road?","It was a zebra crossing!"],
+  ["What do you call a chicken that tells jokes?","A comedi-hen!"],
+  ["Why do chickens sit on their eggs?","They don't have chairs!"],
+  ["What day do chickens hate most?","Fry-day!"],
+  ["What do you call a crocodile that likes bowling?","An alley-gator!"],
+  ["What do you get when you cross a snowman and a dog?","Frostbite!"],
+  ["What do you call a group of musical whales?","An orca-stra!"],
+  ["What animal is always at a cricket match?","A bat!"],
+  ["Why do birds fly south in winter?","It's quicker than walking!"],
+  ["What's a cat's favourite pudding?","Mice cream!"],
+  ["Why did the cow go to space?","To visit the Milky Way!"],
+  ["What do you call a cow in an earthquake?","A milkshake!"],
+  ["What's a snake's favourite subject?","Hiss-story!"],
+  ["What's the smartest insect?","A spelling bee!"],
+  ["What's a frog's favourite year?","Leap year!"],
+  ["Why did the frog take the bus?","Its car got toad away!"],
+  ["What do you call a cold dog?","A chilli dog!"],
+  ["What do you call a dog on the beach in summer?","A hot dog!"],
+  ["Why do dogs run in circles?","It's hard to run in squares!"],
+  ["What's a dog's favourite pizza?","Pup-eroni!"],
+  ["Where does a spider look things up?","On the web!"],
+  ["Why did the tomato blush?","It saw the salad dressing!"],
+  ["What do you call a fake noodle?","An im-pasta!"],
+  ["Why did the grape stop in the middle of the road?","It ran out of juice!"],
+  ["What did the cheese say to itself in the mirror?","Halloumi!"],
+  ["Why shouldn't you tell a joke to an egg?","It might crack up!"],
+  ["What kind of keys do kids love?","Cookies!"],
+  ["Why did the lettuce win the race?","It was ahead!"],
+  ["What did one plate say to the other?","Dinner is on me!"],
+  ["Why was the bread so rich?","It was rolling in dough!"],
+  ["What's the best thing to put in a pie?","Your teeth!"],
+  ["Why did the jelly wobble?","It saw the milk shake!"],
+  ["What did the baby corn ask the mummy corn?","Where's pop corn?"],
+  ["What room has no walls?","A mushroom!"],
+  ["Why did the melon jump in the lake?","It wanted to be a water-melon!"],
+  ["What do you give a poorly lemon?","Lemon-aid!"],
+  ["Why did the banana go to the doctor?","It wasn't peeling well!"],
+  ["What do you call cheese that isn't yours?","Nacho cheese!"],
+  ["Why did the cookie go to the doctor?","It was feeling crummy!"],
+  ["What's orange and sounds like a parrot?","A carrot!"],
+  ["Why did the strawberry cry?","It was in a jam!"],
+  ["What do you call a sad strawberry?","A blueberry!"],
+  ["What fruit do twins love best?","Pears!"],
+  ["What vegetable do sailors hate?","Leeks!"],
+  ["What do you call a potato wearing glasses?","A spec-tater!"],
+  ["Why did the potato cross the road?","It saw a fork up ahead!"],
+  ["What's small, red and whispers?","A hoarse radish!"],
+  ["What did the burger name its baby?","Patty!"],
+  ["What did the lime say to the lemon?","Sour you doing?"],
+  ["Why did the mushroom get invited to every party?","He was a fun-gi!"],
+  ["Why did the banana split?","It saw the ice cream coming!"],
+  ["What cheese can hide a horse?","Mascarpone!"],
+  ["Why do bananas wear suncream?","So they don't peel!"],
+  ["What kind of apple isn't an apple?","A pineapple!"],
+  ["What washes up on very small beaches?","Microwaves!"],
+  ["Why did the kid bring a ladder to school?","To get to high school!"],
+  ["Why did the pencil win an award?","It was the sharpest in class!"],
+  ["Why did the clock get in trouble at school?","It tocked too much!"],
+  ["Why did the student eat his homework?","The teacher said it was a piece of cake!"],
+  ["What did the pen say to the pencil?","What's your point?"],
+  ["Why did the teacher wear sunglasses?","Her class was too bright!"],
+  ["Why did the music teacher need a ladder?","To reach the high notes!"],
+  ["What did the paper say to the pencil?","Write on!"],
+  ["What's a witch's favourite subject?","Spelling!"],
+  ["Where do pencils go on holiday?","Pencil-vania!"],
+  ["Why shouldn't you write with a broken pencil?","It's pointless!"],
+  ["What did the janitor shout when he jumped out of the cupboard?","Supplies!"],
+  ["Where do books sleep?","Under their covers!"],
+  ["Why did the book join the police?","It wanted to go undercover!"],
+  ["What building has the most stories?","The library!"],
+  ["How does the moon cut his hair?","Eclipse it!"],
+  ["Why did the sun go to school?","To get brighter!"],
+  ["What do you call a tick on the moon?","A luna-tick!"],
+  ["How do you organise a space party?","You planet!"],
+  ["Why didn't the sun go to university?","It already had a million degrees!"],
+  ["What's an astronaut's favourite key on a keyboard?","The space bar!"],
+  ["What do planets like to read?","Comet books!"],
+  ["What did Mars say to Saturn?","Give me a ring sometime!"],
+  ["How do aliens serve their tea?","On flying saucers!"],
+  ["What's an alien's favourite sweet?","A Martian-mallow!"],
+  ["How does a scientist freshen her breath?","With experi-mints!"],
+  ["What did one volcano say to the other?","I lava you!"],
+  ["Why is the sky so high?","So birds don't bump their heads!"],
+  ["What do you call a boomerang that won't come back?","A stick!"],
+  ["Why did the bicycle fall over?","It was two-tired!"],
+  ["What has hands but cannot clap?","A clock!"],
+  ["What gets wetter the more it dries?","A towel!"],
+  ["What do you call a man with a rubber toe?","Roberto!"],
+  ["What did one wall say to the other?","Meet you at the corner!"],
+  ["Why did the picture go to jail?","It was framed!"],
+  ["What kind of shoes do ninjas wear?","Sneakers!"],
+  ["How do you make a tissue dance?","Put a little boogie in it!"],
+  ["What's brown and sticky?","A stick!"],
+  ["Why don't skeletons ever fight?","They don't have the guts!"],
+  ["What do you call a skeleton who won't do his chores?","Lazy bones!"],
+  ["Where do sheep get their hair cut?","At the baa-baa shop!"],
+  ["What did the ocean say to the beach?","Nothing, it just waved!"],
+  ["Why did the man run around his bed?","To catch up on his sleep!"],
+  ["What has one eye but cannot see?","A needle!"],
+  ["What kind of tree fits in your hand?","A palm tree!"],
+  ["Why did the teddy bear say no to pudding?","It was already stuffed!"],
+  ["What do you call a train that sneezes?","Achoo-choo train!"],
+  ["What did the traffic light say to the car?","Don't look, I'm changing!"],
+  ["Why did the phone wear glasses?","It lost all its contacts!"],
+  ["Why can't your nose be 12 inches long?","Because then it would be a foot!"],
+  ["What do elves learn at school?","The elf-abet!"],
+  ["What falls in winter but never gets hurt?","Snow!"],
+  ["Why was the broom late for school?","It over-swept!"],
+  ["What kind of music do balloons hate?","Pop music!"],
+  ["What's a pirate's favourite letter?","You'd think it's R, but it's really the C!"],
+  ["What's a robot's favourite snack?","Computer chips!"],
+  ["Why did the computer go to the doctor?","It caught a virus!"],
+  ["Why did the computer wear glasses?","To improve its web-sight!"],
+  ["Why are spiders so good with computers?","They're great web designers!"],
+  ["What do clouds wear under their raincoats?","Thunderwear!"],
+  ["What did the big flower say to the little flower?","Hi, bud!"],
+  ["Why are ghosts terrible liars?","You can see right through them!"],
+  ["What's a ghost's favourite dessert?","I scream!"],
+  ["What room does a ghost never need?","The living room!"],
+  ["What do you call a funny mountain?","Hill-arious!"],
+  ["What did one toilet say to the other?","You look a bit flushed!"],
+  ["Why can't you trust the stairs?","They're always up to something!"],
+  ["What goes up but never comes down?","Your age!"],
+  ["What kind of music do mummies love?","Wrap music!"],
+  ["Why did the girl throw her clock out of the window?","She wanted to see time fly!"],
+  ["What starts with T, ends with T, and is full of T?","A teapot!"],
+  ["What five-letter word gets shorter when you add two letters?","Short!"],
+  ["What can you catch but never throw?","A cold!"],
+  ["Why did the drum go to bed early?","It was beat!"],
+  ["What do you call a happy cowboy?","A jolly rancher!"],
+  ["Why did the kid cross the playground?","To get to the other slide!"],
+  ["How do you talk to a giant?","Use big words!"],
+  ["What did the tree wear to the pool party?","Swimming trunks!"],
+  ["What do you call a snowman in July?","A puddle!"],
+  ["What's a tornado's favourite game?","Twister!"],
+  ["How do mountains see?","They peak!"],
+  ["What did the left eye say to the right eye?","Between us, something smells!"],
+  ["Why did the belt get arrested?","For holding up a pair of trousers!"],
+  ["What did the hat say to the scarf?","You hang around, I'll go on ahead!"],
+  ["Why was the crayon sad?","It was feeling a little blue!"],
+  ["What's a computer's favourite dance?","The disk-o!"],
+  ["When's the best time to see the dentist?","Tooth-hurty!"],
+  ["What did the dentist give the marching band?","A tuba toothpaste!"],
+  ["Why don't mummies take holidays?","They're afraid they'll unwind!"],
+  ["Where do zombies live?","On dead-end streets!"],
+  ["What do you call a witch at the beach?","A sand-witch!"],
+  ["How do monsters like their eggs?","Terri-fried!"],
+  ["Why did the skeleton go to the party alone?","He had no body to go with!"],
+  ["What did the policeman say to his tummy?","Freeze! You're under a vest!"],
+  ["Why did the robber take a bath?","To make a clean getaway!"],
+  ["What do lawyers wear to court?","Law-suits!"],
+  ["Why did the barber win the race?","He knew a short cut!"],
+  ["What has four wheels and flies?","A rubbish truck!"],
+  ["What do you call a flying police officer?","A heli-copper!"],
+  ["What did the stamp say to the envelope?","Stick with me and we'll go places!"],
+  ["What do you call a sleepy egg?","Egg-zhausted!"],
+  ["What do snowmen call their children?","Chill-dren!"],
+  ["What did one raindrop say to the other?","Two's company, three's a cloud!"],
+  ["Why did the cloud stay indoors?","It was feeling under the weather!"],
+  ["What kind of bow can't be tied?","A rainbow!"],
+  ["What's a skeleton's favourite instrument?","The trom-bone!"],
+  ["Which rock group has four members who never sing?","Mount Rushmore!"],
+  ["Why don't pirates shower before walking the plank?","They just wash up on shore!"],
+  ["How much did the pirate pay for his earrings?","A buccaneer!"],
+  ["What's a pirate's favourite school subject?","Arrrrt!"],
+  ["Why can't Cinderella play football?","She keeps running away from the ball!"],
+  ["Why do golfers carry a spare pair of trousers?","In case they get a hole in one!"],
+  ["What's a boxer's favourite drink?","Punch!"],
+  ["Why was the basketball court all wet?","The players kept dribbling!"],
+  ["What lights up a football stadium?","A football match!"],
+  ["Why don't aliens eat clowns?","Because they taste funny!"],
+  ["What's a vampire's favourite fruit?","A blood orange!"],
+  ["What's a vampire's favourite dog?","A blood-hound!"],
+  ["Why don't vampires have many friends?","They're a pain in the neck!"],
+  ["What do ghosts serve for pudding?","Boo-berry pie!"],
+  ["What monster plays the most pranks?","Prank-enstein!"],
+  ["Why did the pillow go to the doctor?","It was feeling all stuffed up!"],
+  ["What do you call a can opener that doesn't work?","A can't opener!"],
+  ["What's the strongest day of the week?","Sunday. Every other day is a weekday!"],
+  ["Why did the scarecrow win an award?","He was outstanding in his field!"],
+  ["What do you call a fish with no eyes?","A fsh!"],
+  ["What do you call an old snowman?","Water!"],
+  ["What's a sea monster's favourite snack?","Ships and dip!"],
+  ["What did summer say to spring?","Help! I'm going to fall!"],
+  ["Why did the boy take a pencil to bed?","To draw the curtains!"],
+];
+
+let worksheets = [];   // [{cols:[...], rows:[...]}]
+let activeIndex = 0;
+
+function shuffledRange(n){
+  const arr = Array.from({length:n}, (_,i)=>i+1);
+  for(let i=arr.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]] = [arr[j],arr[i]];
+  }
+  return arr;
+}
+function orderedRange(n){
+  return Array.from({length:n}, (_,i)=>i+1);
+}
+
+function generateSet(){
+  const n = parseInt(els.maxN.value, 10);
+  const count = Math.min(24, Math.max(1, parseInt(els.sheetCount.value,10) || 1));
+  els.sheetCount.value = count;
+
+  worksheets = [];
+  const usedJokes = new Set();
+  for(let i=0;i<count;i++){
+    let jokeIdx = Math.floor(Math.random()*JOKES.length);
+    while(usedJokes.has(jokeIdx) && usedJokes.size < JOKES.length){
+      jokeIdx = Math.floor(Math.random()*JOKES.length);
+    }
+    usedJokes.add(jokeIdx);
+    worksheets.push({
+      cols: els.shuffleCols.checked ? shuffledRange(n) : orderedRange(n),
+      rows: els.shuffleRows.checked ? shuffledRange(n) : orderedRange(n),
+      joke: JOKES[jokeIdx],
+    });
+  }
+  activeIndex = 0;
+  renderTabs();
+  renderPreview();
+  els.printBtn.disabled = false;
+  els.pdfBtn.disabled = false;
+}
+
+function renderTabs(){
+  els.tabs.innerHTML = '';
+  worksheets.forEach((_, i) => {
+    const b = document.createElement('button');
+    b.className = 'tab' + (i === activeIndex ? ' active' : '');
+    b.textContent = SHEET_EMOJI[i % SHEET_EMOJI.length] + ' Sheet ' + (i+1);
+    b.addEventListener('click', () => { activeIndex = i; renderTabs(); renderPreview(); });
+    els.tabs.appendChild(b);
+  });
+}
+
+function buildGridEl(sheet, index, showAnswers){
+  const n = sheet.cols.length;
+  const emoji = SHEET_EMOJI[index % SHEET_EMOJI.length];
+
+  const wrap = document.createElement('div');
+  wrap.className = 'paper';
+
+  const rainbow = document.createElement('div');
+  rainbow.className = 'rainbow';
+  wrap.appendChild(rainbow);
+
+  const head = document.createElement('div');
+  head.className = 'paper-head';
+  head.innerHTML = '<h2>' + emoji + ' Sheet ' + (index+1) + (showAnswers ? ' — Answers' : '') + '</h2>' +
+                   '<span class="name-line">⏱️ Time taken: __________________</span>';
+  wrap.appendChild(head);
+
+  const table = document.createElement('table');
+  table.className = 'grid';
+
+  const thead = document.createElement('tr');
+  const corner = document.createElement('th');
+  corner.className = 'corner';
+  corner.textContent = '×';
+  thead.appendChild(corner);
+  sheet.cols.forEach(c => {
+    const th = document.createElement('th');
+    th.textContent = c;
+    thead.appendChild(th);
+  });
+  table.appendChild(thead);
+
+  sheet.rows.forEach(r => {
+    const tr = document.createElement('tr');
+    const rh = document.createElement('th');
+    rh.textContent = r;
+    tr.appendChild(rh);
+    sheet.cols.forEach(c => {
+      const td = document.createElement('td');
+      if(showAnswers){
+        td.textContent = r * c;
+        td.className = 'answer';
+      }
+      tr.appendChild(td);
+    });
+    table.appendChild(tr);
+  });
+
+  wrap.appendChild(table);
+
+  const foot = document.createElement('div');
+  foot.className = 'paper-foot';
+  const joke = sheet.joke || JOKES[Math.floor(Math.random()*JOKES.length)];
+  foot.innerHTML = '<span class="joke">😂 ' + joke[0] + ' <span class="punch">' + joke[1] + '</span></span>' +
+                   '<span class="score-box">Score: ____ / ' + (n*n) + '</span>';
+  wrap.appendChild(foot);
+
+  return wrap;
+}
+
+function renderPreview(){
+  els.previewHost.innerHTML = '';
+  if(worksheets.length === 0){
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = '🎨 No worksheets yet — press "Make new worksheets!" to start.';
+    els.previewHost.appendChild(empty);
+    return;
+  }
+  const el = buildGridEl(worksheets[activeIndex], activeIndex, els.showAnswers.checked);
+  els.previewHost.appendChild(el);
+}
+
+els.showAnswers.addEventListener('change', renderPreview);
+els.generateBtn.addEventListener('click', generateSet);
+
+// ---------- Native bridge ----------
+// Running inside the iOS app, the finished PDF is handed to UIKit (AirPrint or the
+// share sheet) instead of being downloaded — WKWebView has nowhere to download to.
+// In a plain browser `native` is null and the original pdf.save() path runs unchanged.
+const native = (window.webkit
+             && window.webkit.messageHandlers
+             && window.webkit.messageHandlers.pdfReady) || null;
+
+const PDF_NAME = 'times-tables-worksheets.pdf';
+const CHUNK = 256 * 1024;   // base64 characters per message
+
+// A whole PDF can be several megabytes of base64. Sending it as one giant string
+// makes WKWebView copy the lot in one go, so it goes over in slices instead.
+function sendToNative(intent, base64){
+  native.postMessage({ action:'begin', intent:intent, name:PDF_NAME });
+  for(let i=0; i<base64.length; i+=CHUNK){
+    native.postMessage({ action:'chunk', data:base64.slice(i, i+CHUNK) });
+  }
+  native.postMessage({ action:'end' });
+}
+
+// ---------- PDF builder ----------
+// Four landscape-A6 sheets in a 2x2 grid on an A4-landscape page (297 x 210mm).
+// Print on A4 and cut along the dashed cross for four separate worksheets.
+async function buildPdf(onProgress){
+  const { jsPDF } = window.jspdf;
+  // compress: the worksheet images are mostly white, so deflating them turns a
+  // ~100MB file into ~1MB. Lossless — the pixels are identical either way.
+  const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape', compress: true });
+  const pageW = 297, pageH = 210;
+  const quadW = pageW / 2;   // 148.5mm — landscape-A6 width
+  const quadH = pageH / 2;   // 105mm   — landscape-A6 height
+  const margin = 5;
+  const contentW = quadW - margin*2;   // 138.5mm
+  const contentH = quadH - margin*2;   // 95mm
+
+  // offscreen render container sized to one quadrant's content area
+  const stage = document.createElement('div');
+  stage.style.position = 'fixed';
+  stage.style.left = '-9999px';
+  stage.style.top = '0';
+  stage.style.width = contentW + 'mm';
+  stage.style.background = '#ffffff';
+  document.body.appendChild(stage);
+
+  try{
+    // The fonts are bundled, but they still load asynchronously — without this the
+    // first sheet or two can be captured in a fallback face.
+    if(document.fonts && document.fonts.ready) await document.fonts.ready;
+
+    for(let i=0;i<worksheets.length;i++){
+      if(onProgress) onProgress(i+1, worksheets.length);
+      const pos = i % 4;
+      if(pos === 0){
+        if(i > 0) pdf.addPage('a4', 'landscape');
+        // dashed cut cross on every page
+        pdf.setDrawColor(160,160,160);
+        pdf.setLineDashPattern([2,2], 0);
+        pdf.line(quadW, 0, quadW, pageH);
+        pdf.line(0, quadH, pageW, quadH);
+        pdf.setLineDashPattern([], 0);
+      }
+
+      stage.innerHTML = '';
+      const el = buildGridEl(worksheets[i], i, els.showAnswers.checked);
+      el.style.width = '100%';
+      el.style.height = contentH + 'mm';   // lock to the quadrant so the grid stretches to fill it
+      el.style.maxWidth = 'none';
+      el.style.aspectRatio = 'auto';
+      el.style.boxShadow = 'none';
+      stage.appendChild(el);
+
+      // allow fonts/layout to settle
+      await new Promise(r => setTimeout(r, 30));
+
+      const canvas = await html2canvas(stage, { scale: 3, backgroundColor: '#ffffff' });
+      const imgData = canvas.toDataURL('image/png');
+      const imgW = contentW;
+      const imgH = canvas.height * imgW / canvas.width;
+      const finalH = Math.min(imgH, contentH);
+
+      const x = (pos % 2) * quadW + margin;
+      const y = Math.floor(pos / 2) * quadH + margin;
+      pdf.addImage(imgData, 'PNG', x, y, imgW, finalH);
+    }
+  } finally {
+    document.body.removeChild(stage);
+  }
+
+  return pdf;
+}
+
+// intent is 'print' (straight to AirPrint) or 'export' (Print / Share sheet).
+// Outside the app both simply download the file.
+async function exportPdf(intent){
+  if(worksheets.length === 0) return;
+
+  const btn = intent === 'print' ? els.printBtn : els.pdfBtn;
+  const label = btn.innerHTML;
+  const wasEnabled = { print: !els.printBtn.disabled, pdf: !els.pdfBtn.disabled };
+  els.printBtn.disabled = true;
+  els.pdfBtn.disabled = true;
+  btn.innerHTML = '⏳ Building PDF…';
+
+  try{
+    const pdf = await buildPdf((i, n) => { btn.innerHTML = '⏳ Sheet ' + i + ' / ' + n + '…'; });
+    if(native){
+      const uri = pdf.output('datauristring');           // data:application/pdf;…;base64,XXXX
+      sendToNative(intent, uri.slice(uri.indexOf(',') + 1));
+    } else {
+      pdf.save(PDF_NAME);
+    }
+  }catch(err){
+    const message = String((err && err.message) || err);
+    if(native) native.postMessage({ action:'error', message:message });
+    else alert('Sorry, the PDF could not be built: ' + message);
+  }finally{
+    // never leave a button stuck on "⏳"
+    btn.innerHTML = label;
+    els.printBtn.disabled = !wasEnabled.print;
+    els.pdfBtn.disabled = !wasEnabled.pdf;
+  }
+}
+
+// The native shell also overrides window.print() at document start and calls through
+// here, so every route into printing ends up at the same PDF.
+window.__ttm = { exportPdf: exportPdf };
+
+// ---------- Print ----------
+els.printBtn.addEventListener('click', () => {
+  // In the app, print the real PDF: a WKWebView print would ignore @page size:A4
+  // landscape and lose the four-up layout.
+  if(native){ exportPdf('print'); return; }
+
+  els.printArea.innerHTML = '';
+  for(let p=0; p<worksheets.length; p+=4){
+    const page = document.createElement('div');
+    page.className = 'print-page';
+    for(let k=p; k<Math.min(p+4, worksheets.length); k++){
+      const cell = document.createElement('div');
+      cell.className = 'print-cell';
+      cell.appendChild(buildGridEl(worksheets[k], k, els.showAnswers.checked));
+      page.appendChild(cell);
+    }
+    els.printArea.appendChild(page);
+  }
+  window.print();
+});
+
+// ---------- PDF export ----------
+els.pdfBtn.addEventListener('click', () => exportPdf('export'));
+
+// Nothing "downloads" on iOS — the sheet offers Print and Share / Save instead.
+if(native) els.pdfBtn.innerHTML = '📄 Make PDF (4 per A4)';
+
+// initial set
+generateSet();
+</script>
+
+</body>
+</html>

@@ -1,8 +1,0 @@
-# Xcode
-xcuserdata/
-DerivedData/
-*.xccheckout
-*.moved-aside
-*.xcuserstate
-.DS_Store
-build/
